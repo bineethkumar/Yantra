@@ -44,7 +44,9 @@ export function secureAction<S extends z.ZodType, T>(
       // Database errors raised on purpose are safe to show; anything else is generic.
       const safe = e instanceof UserError || /locked|not allowed|already sent|must equal|not open|not found|no longer valid|more than/i.test(message)
         ? message
-        : "Something went wrong. It has been logged.";
+        : process.env.NODE_ENV !== "production"
+          ? `Something went wrong (dev detail: ${message.slice(0, 300)})` // shown only while developing locally
+          : "Something went wrong. It has been logged.";
       console.error("[action]", opts.module, user.id, message);
       return { ok: false, error: safe };
     }

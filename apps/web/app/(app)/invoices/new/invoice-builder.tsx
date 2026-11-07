@@ -2,6 +2,7 @@
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { addDays, buildInvoice, formatUSD, fromCents, retainageReleaseInvoice, termsToDays, toCents, type JobBillingState, type SovBillable } from "@yantra/core";
+import { FitPage } from "@/components/fit-page";
 import { QbDocument, formatPrintDate } from "@/components/qb-document";
 import { Button, Field, inputCls } from "@/components/ui";
 import { createInvoice } from "../actions";
@@ -17,7 +18,7 @@ const KINDS: { key: Kind; label: string; hint: string }[] = [
 
 interface Props {
   jobs: { id: string; label: string }[];
-  ctx: { job: { id: string; jobNo: string; name: string; siteAddress: string; customer: string }; state: JobBillingState; sov: SovBillable[]; retainagePercent: number } | null;
+  ctx: { job: { id: string; jobNo: string; name: string; siteAddress: string; customer: string }; state: JobBillingState; sov: SovBillable[]; usesPayApps: boolean; retainagePercent: number } | null;
   defaultTerms: string;
   company: { name: string; addressLines: string[]; phone: string | null; fax: string | null; email: string | null; website: string | null };
 }
@@ -53,7 +54,7 @@ export function InvoiceBuilder({ jobs, ctx, defaultTerms, company }: Props) {
 
   if (!ctx) {
     return (
-      <form action="/invoices/new" className="flex max-w-xl items-end gap-2 rounded-ui border border-line bg-white p-5">
+      <form action="/invoices/new" className="flex max-w-xl items-end gap-2 rounded-ui border border-line bg-white p-6">
         <Field label="Job"><select name="job" required className={`${inputCls} w-96`}>{jobs.map((j) => <option key={j.id} value={j.id}>{j.label}</option>)}</select></Field>
         <Button type="submit" variant="primary">Continue</Button>
       </form>
@@ -65,6 +66,11 @@ export function InvoiceBuilder({ jobs, ctx, defaultTerms, company }: Props) {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(460px,1fr)_minmax(560px,1fr)]">
       <div className="flex flex-col gap-5">
+        {ctx.usesPayApps ? (
+          <p className="rounded-ui border border-warn/40 bg-[#FFF7EA] px-4 py-3 text-sm">
+            This job is billed with <strong>AIA pay applications</strong>. Progress billed here won&apos;t show on the G703, so the next pay app could bill the same work again. Use a pay application for progress; use this only for retainage release or separate charges.
+          </p>
+        ) : null}
         <section className="grid grid-cols-3 gap-3 rounded-ui border border-line bg-white p-4 text-sm">
           <div className="flex flex-col"><span className="caps-sm text-muted">Contract to date</span><span className="font-mono text-base">{formatUSD(ctx.state.contractToDate)}</span></div>
           <div className="flex flex-col"><span className="caps-sm text-muted">Billed</span><span className="font-mono text-base">{formatUSD(ctx.state.invoicedGross)}</span></div>
@@ -83,15 +89,15 @@ export function InvoiceBuilder({ jobs, ctx, defaultTerms, company }: Props) {
           </div>
         </fieldset>
 
-        <section className="flex flex-col gap-3 rounded-ui border border-line bg-white p-4">
+        <section className="flex flex-col gap-3 rounded-ui border border-line bg-white p-6">
           {kind === "progress_percent" ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-5 gap-y-4">
               <Field label="Percent of contract"><input type="number" min={0} max={100} step="0.1" value={percent} onChange={(e) => setPercent(Number(e.target.value))} className={`${inputCls} font-mono`} /></Field>
               <Field label="Description (optional)"><input value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} /></Field>
             </div>
           ) : null}
           {kind === "fixed" || kind === "retainage_release" ? (
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 gap-x-5 gap-y-4">
               <Field label={kind === "fixed" ? "Amount ($)" : `Amount ($) · ${formatUSD(ctx.state.retainageHeld)} held`}><input type="number" min={0} step="0.01" value={fromCents(amount)} onChange={(e) => setAmount(toCents(e.target.value))} className={`${inputCls} font-mono`} /></Field>
               {kind === "fixed" ? <Field label="Description (optional)"><input value={description} onChange={(e) => setDescription(e.target.value)} className={inputCls} /></Field> : (
                 <div className="flex items-end"><Button type="button" onClick={() => setAmount(ctx.state.retainageHeld)}>Release all</Button></div>
@@ -138,7 +144,7 @@ export function InvoiceBuilder({ jobs, ctx, defaultTerms, company }: Props) {
       </div>
 
       <div className="flex justify-center rounded-ui bg-[#D9DDE2] p-6">
-        <div className="shadow-[0_8px_30px_rgba(17,20,24,.18)]">
+        <FitPage>
           <QbDocument
             title="Invoice" numberLabel="Invoice #" number="Draft" date={formatPrintDate(today)} company={company}
             nameAddress={ctx.job.customer} shipTo={[ctx.job.name, ctx.job.siteAddress].filter(Boolean).join("\n")}
@@ -146,7 +152,7 @@ export function InvoiceBuilder({ jobs, ctx, defaultTerms, company }: Props) {
             rows={(draft?.lines ?? []).map((l) => ({ heading: l.description.split("\n")[0] ?? "", notes: l.description.split("\n").slice(1).join("\n") || undefined, qty: l.quantityLabel, rate: l.rate, amount: l.amount }))}
             totals={[...(draft?.retainageWithheld ? [{ label: "Gross", value: draft.gross }] : []), { label: "Total", value: draft?.total ?? 0, strong: true }]}
           />
-        </div>
+        </FitPage>
       </div>
     </div>
   );

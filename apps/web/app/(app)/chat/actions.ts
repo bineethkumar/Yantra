@@ -25,6 +25,9 @@ export const shareRecordCard = secureAction(
     const { data: rec } = await db.from(table).select("*").eq("id", recordId).maybeSingle();
     if (!rec) throw new Error("Record not found");
     const r = rec as Record<string, unknown>;
+    // Ignore an accidental second click: same card, same room, within a minute.
+    const { data: recent } = await db.from("messages").select("id").eq("conversation_id", conversationId).eq("kind", "approval_card").contains("payload", { record_id: recordId }).gte("created_at", new Date(Date.now() - 60_000).toISOString()).limit(1);
+    if (recent?.length) return { ok: true };
     const title = String(r.number ?? r.invoice_no ?? r.job_no ?? r.title ?? recordType);
     const amount = typeof r.amount === "number" ? r.amount : typeof r.total === "number" ? r.total : null;
     const { error } = await db.from("messages").insert({
@@ -35,3 +38,16 @@ export const shareRecordCard = secureAction(
     return { ok: true };
   },
 );
+
+export const listMyRooms = secureAction({ module: "chat", level: "view", schema: z.object({}) }, async (_i, { db }) => {
+  // RLS returns only rooms the user belongs to.
+  const { data } = await db.from("conversations").select("id, kind, title, created_at").eq("archived", false).order("created_at", { ascending: false }).limit(100);
+  return (data ?? []).map((c) => ({ id: c.id as string, title: (c.title as string | null) ?? (c.kind === "direct" ? "Direct message" : "Group") }));
+});
+
+export const addMember = secureAction({ module: "chat", level: "edit", schema: z.object({ conversationId: z.uuid(), userId: z.uuid() }) }, async ({ conversationId, userId }, { db }) => {
+  const { error } = await db.rpc("add_conversation_member", { p_conv: conversationId, p_user: userId });
+  if (error) throw new Error(error.message);
+  revalidatePath(`/chat/${conversationId}`);
+  return { ok: true };
+});

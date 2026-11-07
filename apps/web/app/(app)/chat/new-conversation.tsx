@@ -16,7 +16,7 @@ export function NewConversation({ people }: { people: { user_id: string; full_na
   const list = people.filter((p) => p.full_name.toLowerCase().includes(filter.toLowerCase()));
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center bg-ink/40 p-6 pt-24" role="dialog" aria-modal="true" aria-label="New conversation">
-      <div className="flex w-full max-w-md flex-col gap-3 rounded-ui border border-line bg-white p-5">
+      <div className="flex w-full max-w-md flex-col gap-3 rounded-ui border border-line bg-white p-6">
         <h2 className="text-lg font-semibold">New conversation</h2>
         <input placeholder="Find people" value={filter} onChange={(e) => setFilter(e.target.value)} className={inputCls} autoFocus />
         <div className="max-h-64 overflow-y-auto rounded-ui border border-line-2">

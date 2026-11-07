@@ -27,7 +27,11 @@ export default async function TimePage() {
   const myShifts = buildShifts(mine);
   const myWeek = weekTotals(myShifts).get(user.id);
   const team = seeAll ? weekTotals(buildShifts(all)) : null;
-  const teamFlags = seeAll ? buildShifts(all).filter((s) => s.flags.length) : [];
+  const teamShifts = seeAll ? buildShifts(all) : [];
+  const teamFlags = teamShifts.filter((s) => s.flags.length);
+  const onClock = new Set(teamShifts.filter((s) => !s.end).map((s) => s.userId));
+  // People on the clock right now show up even before their first finished shift.
+  if (team) for (const u of onClock) if (!team.has(u)) team.set(u, { regularMinutes: 0, overtimeMinutes: 0, leaveMinutes: 0 });
   const names = new Map(((people.data ?? []) as { user_id: string; full_name: string }[]).map((p) => [p.user_id, p.full_name]));
 
   return (
@@ -98,7 +102,7 @@ export default async function TimePage() {
                   <Td>{names.get(uid) ?? "—"}</Td>
                   <Td right mono>{hours(t.regularMinutes)}</Td>
                   <Td right mono className={t.overtimeMinutes ? "text-warn" : ""}>{hours(t.overtimeMinutes)}</Td>
-                  <Td className="text-xs text-warn">{teamFlags.filter((s) => s.userId === uid).flatMap((s) => s.flags).join(" · ")}</Td>
+                  <Td className="text-xs">{onClock.has(uid) ? <span className="mr-2 font-medium text-good">On the clock</span> : null}<span className="text-warn">{teamFlags.filter((s) => s.userId === uid && s.end).flatMap((s) => s.flags).join(" · ")}</span></Td>
                 </tr>
               ))}
             </tbody>

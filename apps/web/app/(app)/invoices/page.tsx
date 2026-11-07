@@ -3,6 +3,7 @@ import { can, formatUSD } from "@yantra/core";
 import { requirePermission } from "@/lib/auth";
 import { one } from "@/lib/rel";
 import { supabaseServer } from "@/lib/supabase/server";
+import { invoiceKind } from "@/lib/labels";
 import { ButtonLink, Empty, Kpis, PageHeader, Status, Td, Th } from "@/components/ui";
 
 export const metadata = { title: "Invoices" };
@@ -56,7 +57,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
                     <Td mono><Link href={`/invoices/${i.id}`} className="font-medium underline-offset-2 hover:underline">{i.invoice_no}</Link></Td>
                     <Td><span className="font-mono">{j?.job_no}</span> <span className="text-muted">{j?.name}</span></Td>
                     <Td className="text-muted">{one(i.companies_directory as unknown as { name: string } | null)?.name ?? ""}</Td>
-                    <Td className="capitalize text-muted">{String(i.kind).replace(/_/g, " ")}</Td>
+                    <Td className="text-muted">{invoiceKind(String(i.kind))}</Td>
                     <Td>{i.due_date ?? ""}</Td>
                     <Td right mono>{formatUSD(Number(i.total))}</Td>
                     <Td right mono>{formatUSD(Number(i.total) - Number(i.paid))}</Td>

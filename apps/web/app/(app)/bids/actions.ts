@@ -46,7 +46,7 @@ export const createBid = secureAction({ module: "bids", level: "edit", schema: c
     round: 1,
     tax_method: input.state ? suggestTaxMethod(input.state) : company.tax.method,
     tax_rate: company.tax.ratePercent,
-    header: { terms: company.defaultTerms, openingLine: `Millwork proposal for ${input.projectName}.` },
+    header: { terms: company.defaultTerms, openingLine: `Proposal for ${input.projectName}.` },
   });
   if (prop.error) throw new Error(prop.error.message);
   revalidatePath("/bids");

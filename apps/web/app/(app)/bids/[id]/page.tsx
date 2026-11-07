@@ -30,6 +30,7 @@ export default async function BidPage({ params }: { params: Promise<{ id: string
 
   return (
     <ProposalEditor
+      key={`${current.id}:${current.status}`}
       bid={{ id: bid.id, projectName: bid.project_name, projectAddress: bid.project_address ?? "", estimateNo: bid.estimate_no ?? "", status: bid.status, customerName: customer?.name ?? "", customerAddress: customer?.address ?? "" }}
       proposal={{
         id: current.id, label: roundLabel(current.stage, current.round), status: current.status,

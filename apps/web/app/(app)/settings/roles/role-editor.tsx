@@ -1,4 +1,5 @@
 "use client";
+import { useAsk } from "@/components/ask";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button, inputCls } from "@/components/ui";
@@ -15,18 +16,20 @@ export function RoleEditor({ roles, modules, flags }: { roles: Role[]; modules: 
   const [sel, setSel] = useState(roles[0]?.key ?? "");
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [dialog, ask] = useAsk();
   const role = list.find((r) => r.key === sel);
   const patch = (p: Partial<Role>) => setList((ls) => ls.map((r) => (r.key === sel ? { ...r, ...p } : r)));
 
   return (
     <div className="grid gap-6 lg:grid-cols-[240px_1fr]">
       <aside className="flex flex-col gap-1">
+        {dialog}
         {list.map((r) => (
           <button key={r.key} type="button" onClick={() => setSel(r.key)} className={`rounded-ui px-3 py-2 text-left text-sm ${r.key === sel ? "bg-ink text-white" : "hover:bg-band"}`}>{r.name}</button>
         ))}
-        <Button className="mt-2" onClick={() => {
-          const name = window.prompt("New role name (copies the selected role):");
-          if (!name) return;
+        <Button className="mt-2" onClick={async () => {
+          const name = await ask({ title: "New role", message: "It starts as a copy of the selected role.", input: { label: "Role name", placeholder: "Site supervisor", minLength: 2 }, confirmLabel: "Create" });
+          if (typeof name !== "string") return;
           const key = name.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "role";
           if (list.some((r) => r.key === key)) { setMsg({ bad: true, text: "A role with that name exists." }); return; }
           setList((ls) => [...ls, { ...(role ?? { levels: {}, flags: {}, requireMfa: true }), key, name, isSystem: false } as Role]);
@@ -34,9 +37,9 @@ export function RoleEditor({ roles, modules, flags }: { roles: Role[]; modules: 
         }}>New role</Button>
       </aside>
       {role ? (
-        <section className="flex flex-col gap-4 rounded-ui border border-line bg-white p-5">
+        <section className="flex flex-col gap-4 rounded-ui border border-line bg-white p-6">
           <div className="flex flex-wrap items-end gap-3">
-            <label className="flex flex-col gap-1.5 text-sm font-medium">Name<input value={role.name} onChange={(e) => patch({ name: e.target.value })} disabled={role.key === "owner"} className={`${inputCls} w-64`} /></label>
+            <label className="flex flex-col gap-2 text-[12px] font-medium text-ink-2">Name<input value={role.name} onChange={(e) => patch({ name: e.target.value })} disabled={role.key === "owner"} className={`${inputCls} w-64`} /></label>
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={role.requireMfa} onChange={(e) => patch({ requireMfa: e.target.checked })} disabled={role.key === "owner"} /> Require two-step sign-in</label>
           </div>
           <table className="w-full text-sm">

@@ -1,4 +1,5 @@
 "use client";
+import { useAsk } from "@/components/ask";
 import { useState, useTransition, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
@@ -37,10 +38,12 @@ export function StatusButton({ action, input, label, confirm, variant = "seconda
   const router = useRouter();
   const [pending, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
+  const [dialog, ask] = useAsk();
   return (
     <span className="inline-flex items-center gap-2">
+      {dialog}
       {error ? <span className="text-xs text-bad">{error}</span> : null}
-      <Button variant={variant} disabled={pending} onClick={() => { if (confirm && !window.confirm(confirm)) return; start(async () => { const r = await action(input); if (!r.ok) setError(r.error); else router.refresh(); }); }}>{label}</Button>
+      <Button variant={variant} disabled={pending} onClick={async () => { if (confirm && !(await ask({ title: label, message: confirm, confirmLabel: label }))) return; start(async () => { const r = await action(input); if (!r.ok) setError(r.error); else router.refresh(); }); }}>{label}</Button>
     </span>
   );
 }

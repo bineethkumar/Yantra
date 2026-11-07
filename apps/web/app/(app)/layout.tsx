@@ -19,8 +19,9 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const initials = company.name.split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 
   return (
-    <div className="flex min-h-screen flex-wrap" style={{ ["--accent" as string]: company.accentColor }}>
-      <nav aria-label="Main" className="no-print flex flex-[1_1_244px] flex-col gap-7 bg-ink px-4 py-6 text-[#E8EAED] md:max-w-[260px]">
+    <div className="flex min-h-screen flex-col md:flex-row" style={{ ["--accent" as string]: company.accentColor }}>
+      <nav aria-label="Main" className="no-print flex flex-col gap-4 bg-ink px-4 py-3 text-[#E8EAED] md:sticky md:top-0 md:h-screen md:w-[244px] md:shrink-0 md:gap-7 md:overflow-y-auto md:py-6">
+        <div className="flex items-center justify-between">
         <Link href="/" className="flex items-center gap-3 px-1.5">
           <span className="flex h-8 w-8 items-center justify-center rounded-[3px] text-[11px] font-semibold text-white" style={{ background: company.accentColor }}>{initials}</span>
           <span className="flex min-w-0 flex-col">
@@ -28,6 +29,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <span className="caps-sm text-[9px] text-faint">{user.role.name}</span>
           </span>
         </Link>
+        {/* Phones and narrow windows: the menu folds behind this button. */}
+        <label htmlFor="nav-toggle" className="caps-sm cursor-pointer rounded-ui border border-[#2a3038] px-3 py-2 text-[#C3C8D0] md:hidden">Menu</label>
+        </div>
+        <input id="nav-toggle" type="checkbox" className="peer sr-only" />
+        <div className="hidden flex-1 flex-col gap-7 pb-4 peer-checked:flex md:flex md:pb-0">
         <div className="flex flex-col gap-0.5">
           <NavLink href="/">Overview</NavLink>
         </div>
@@ -53,9 +59,10 @@ export default async function AppLayout({ children }: { children: React.ReactNod
             <YantraMark size={10} /> POWERED BY YANTRA
           </span>
         </div>
+        </div>
       </nav>
-      <main className="min-w-0 flex-[999_1_560px]">
-        <div className="mx-auto flex max-w-[1240px] flex-col gap-7 px-6 py-9 md:px-11">{children}</div>
+      <main className="min-w-0 flex-1">
+        <div className="app-page mx-auto flex max-w-[1480px] flex-col gap-7 px-6 py-9 md:px-11">{children}</div>
       </main>
     </div>
   );

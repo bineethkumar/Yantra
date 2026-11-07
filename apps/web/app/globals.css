@@ -36,3 +36,10 @@ body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
   body { background: #fff; }
   @page { size: letter portrait; margin: 0; }
 }
+
+/* Work screens (proposal editor, chat) use the whole width next to the sidebar. */
+.app-page:has(> .full-bleed) { max-width: none; padding: 0; }
+
+/* Tables inside padded cards run edge to edge, with their own cell padding. */
+.card-body > table, .card-body > .table-flush { margin: -1.25rem -1.5rem 0; width: calc(100% + 3rem); }
+.card-body > table + * { margin-top: 1rem; }

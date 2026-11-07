@@ -15,7 +15,7 @@ export function PageHeader({ eyebrow, title, actions }: { eyebrow: string; title
   );
 }
 
-export function Card({ title, aside, children, className = "" }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string }) {
+export function Card({ title, aside, children, className = "", flush = false }: { title?: string; aside?: ReactNode; children: ReactNode; className?: string; flush?: boolean }) {
   return (
     <section className={`rounded-ui border border-line bg-white ${className}`}>
       {title ? (
@@ -24,7 +24,8 @@ export function Card({ title, aside, children, className = "" }: { title?: strin
           {aside}
         </div>
       ) : null}
-      {children}
+      {/* Content gets comfortable padding; `flush` is for lists that pad their own rows. */}
+      <div className={flush ? "" : "card-body px-6 pb-6 pt-5"}>{children}</div>
     </section>
   );
 }
@@ -96,7 +97,7 @@ export function Kpis({ items }: { items: { label: string; value: string; note?: 
 
 export function Field({ label, children, error }: { label: string; children: ReactNode; error?: string[] | undefined }) {
   return (
-    <label className="flex flex-col gap-1.5 text-xs font-medium text-ink-2">
+    <label className="flex flex-col gap-2 text-[12px] font-medium text-ink-2">
       {label}
       {children}
       {error?.length ? <span className="text-xs font-normal text-bad">{error[0]}</span> : null}
@@ -104,7 +105,7 @@ export function Field({ label, children, error }: { label: string; children: Rea
   );
 }
 
-export const inputCls = "min-h-[40px] rounded-ui border border-[#c8ced6] bg-white px-3 text-sm font-normal text-ink";
+export const inputCls = "min-h-[42px] rounded-ui border border-[#c8ced6] bg-white px-3.5 text-sm font-normal text-ink transition-colors focus:border-ink focus:outline-none focus:ring-2 focus:ring-[color-mix(in_srgb,var(--accent)_25%,transparent)]";
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (

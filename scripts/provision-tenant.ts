@@ -101,7 +101,11 @@ try {
     return text ? JSON.parse(text) : null;
   };
   await tenantRest("/rest/v1/company_settings", { method: "POST", body: JSON.stringify({ id: true, name: tenant.name }) });
-  await tenantRest("/rest/v1/enabled_modules", { method: "POST", body: JSON.stringify(MODULE_CATALOG.map((m) => ({ key: m.key, enabled: planIncludes(tenant.plan, m) && !m.addOn }))) });
+  await tenantRest("/rest/v1/enabled_modules", { method: "POST", body: JSON.stringify([
+    ...MODULE_CATALOG.map((m) => ({ key: m.key, enabled: planIncludes(tenant.plan, m) && !m.addOn })),
+    // Always-on areas that aren't switchable modules but are gated by module_enabled() in RLS.
+    ...["payments", "settings", "users", "audit"].map((key) => ({ key, enabled: true })),
+  ]) });
   let ownerId: string | undefined;
   try {
     const invited = await tenantRest("/auth/v1/invite", { method: "POST", body: JSON.stringify({ email: owner.email.toLowerCase(), data: {} }), headers: { Prefer: "" } });

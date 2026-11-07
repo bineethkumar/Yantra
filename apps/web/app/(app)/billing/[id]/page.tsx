@@ -16,6 +16,7 @@ export default async function PayAppPage({ params }: { params: Promise<{ id: str
   const { data: invoice } = await db.from("invoices").select("id, invoice_no").eq("pay_app_id", id).maybeSingle();
   return (
     <PayAppEditor
+      key={ctx.payApp.status}
       payApp={{ id, number: ctx.payApp.number, periodTo: ctx.payApp.period_to, status: ctx.payApp.status, retainagePercent: Number(ctx.payApp.retainage_work_percent) }}
       job={{ id: ctx.job.id, jobNo: ctx.job.job_no, name: ctx.job.name, originalContract: Number(ctx.job.original_contract) }}
       netChangeOrders={ctx.netChangeOrders}

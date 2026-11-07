@@ -6,9 +6,12 @@ import { companyAddressLines, getCompany } from "@/lib/company";
 import { env } from "@/lib/env";
 import { one } from "@/lib/rel";
 import { supabaseServer } from "@/lib/supabase/server";
+import { invoiceKind } from "@/lib/labels";
+import { FitPage } from "@/components/fit-page";
 import { QbDocument, formatPrintDate } from "@/components/qb-document";
 import { Status } from "@/components/ui";
 import { InvoiceActions } from "./invoice-actions";
+import { ShareToChat } from "@/components/share-to-chat";
 
 export const metadata = { title: "Invoice" };
 
@@ -30,7 +33,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   return (
     <div className="grid gap-6 xl:grid-cols-[1fr_340px]">
       <div className="flex justify-center rounded-ui bg-[#D9DDE2] p-6 print:bg-white print:p-0">
-        <div className="print-area shadow-[0_8px_30px_rgba(17,20,24,.18)] print:shadow-none">
+        <div className="print-area w-full"><FitPage>
           <QbDocument
             title="Invoice" numberLabel="Invoice #" number={inv.invoice_no} date={formatPrintDate(inv.issue_date)}
             company={{ name: company.name, addressLines: companyAddressLines(company), phone: company.phone, fax: company.fax, email: company.email, website: company.website }}
@@ -45,20 +48,21 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
             ]}
             footerNote={inv.status === "void" ? `VOID — ${inv.void_reason ?? ""}` : inv.notes ?? undefined}
           />
-        </div>
+        </FitPage></div>
       </div>
 
       <aside className="flex flex-col gap-4 print:hidden">
-        <section className="rounded-ui border border-line bg-white p-4">
+        <section className="rounded-ui border border-line bg-white p-6">
           <span className="caps-sm text-muted">Invoice {inv.invoice_no}</span>
           <div className="mt-1 flex items-baseline justify-between">
             <span className="text-[28px] font-light tracking-tight">{formatUSD(open)}</span>
             <Status tone={inv.status === "paid" ? "good" : inv.status === "void" ? "muted" : inv.status === "draft" ? "muted" : "info"}>{String(inv.status).replace("_", " ")}</Status>
           </div>
           <span className="text-xs text-muted">open of {formatUSD(Number(inv.total))}</span>
-          {job ? <p className="mt-3 text-sm"><Link href={`/jobs/${job.id}`} className="underline underline-offset-2">Job {job.job_no}</Link> · <span className="capitalize text-muted">{String(inv.kind).replace(/_/g, " ")}</span></p> : null}
+          {job ? <p className="mt-3 text-sm"><Link href={`/jobs/${job.id}`} className="underline underline-offset-2">Job {job.job_no}</Link> · <span className="text-muted">{invoiceKind(String(inv.kind))}</span></p> : null}
           {inv.pay_app_id ? <p className="mt-1 text-sm"><Link href={`/billing/${inv.pay_app_id}`} className="underline underline-offset-2">From AIA pay application</Link></p> : null}
           {inv.viewed_at ? <p className="mt-1 text-xs text-muted">Viewed by customer {new Date(inv.viewed_at).toLocaleString("en-US")}</p> : null}
+          {can(user.role, "chat", "edit") ? <div className="mt-3"><ShareToChat recordType="invoice" recordId={inv.id} /></div> : null}
         </section>
 
         <InvoiceActions
@@ -69,7 +73,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
         />
 
         {(allocs ?? []).length ? (
-          <section className="rounded-ui border border-line bg-white p-4">
+          <section className="rounded-ui border border-line bg-white p-6">
             <h2 className="caps-sm mb-2 text-muted">Payments</h2>
             {(allocs ?? []).map((a, i) => {
               const p = one(a.payments as unknown as { received_on: string; method: string; reference: string | null; status: string } | null);

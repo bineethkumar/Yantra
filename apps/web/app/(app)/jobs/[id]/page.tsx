@@ -5,8 +5,10 @@ import { requirePermission } from "@/lib/auth";
 import { jobBillingState } from "@/lib/billing";
 import { getCompany } from "@/lib/company";
 import { supabaseServer } from "@/lib/supabase/server";
+import { invoiceKind } from "@/lib/labels";
 import { Card, Kpis, PageHeader, Status, Td, Th, ButtonLink } from "@/components/ui";
 import { ApproveCoButton, ChangeOrderForm, NewPayAppForm, SovEditor } from "./job-forms";
+import { ShareToChat } from "@/components/share-to-chat";
 
 export const metadata = { title: "Job" };
 
@@ -66,7 +68,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                     <Td mono>{c.number}</Td><Td>{c.title}</Td><Td className="text-muted">{c.gc_reference ?? ""}</Td>
                     <Td right mono>{formatUSD(Number(c.amount), { sign: true })}</Td>
                     <Td><Status tone={CO_TONE[c.status as keyof typeof CO_TONE] ?? "muted"}>{c.status}</Status></Td>
-                    <Td right>{can(user.role, "change_orders", "approve") && ["proposed", "sent"].includes(c.status) ? <ApproveCoButton id={c.id} /> : null}</Td>
+                    <Td right><span className="flex items-center justify-end gap-2">{can(user.role, "chat", "edit") ? <ShareToChat recordType="change_order" recordId={c.id} label="Share" /> : null}{can(user.role, "change_orders", "approve") && ["proposed", "sent"].includes(c.status) ? <ApproveCoButton id={c.id} /> : null}</span></Td>
                   </tr>
                 ))}
               </tbody>
@@ -80,6 +82,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
         <div className="grid gap-6 xl:grid-cols-[1.4fr_1fr]">
           <Card title="Schedule of values">
             <SovEditor
+              key={(sov.data ?? []).map((s) => `${s.id}:${s.scheduled_value}`).join("|")}
               jobId={job.id}
               contractToDate={state?.contractToDate ?? 0}
               editable={can(user.role, "billing", "edit")}
@@ -116,7 +119,7 @@ export default async function JobPage({ params }: { params: Promise<{ id: string
                 {(invoices.data ?? []).map((i) => (
                   <tr key={i.id} className="border-t border-line-2">
                     <Td mono><Link href={`/invoices/${i.id}`} className="underline-offset-2 hover:underline">{i.invoice_no}</Link></Td>
-                    <Td className="capitalize text-muted">{String(i.kind).replace(/_/g, " ")}</Td>
+                    <Td className="text-muted">{invoiceKind(String(i.kind))}</Td>
                     <Td>{i.issue_date}</Td><Td>{i.due_date ?? ""}</Td>
                     <Td right mono>{formatUSD(Number(i.total))}</Td>
                     <Td right mono>{formatUSD(Number(i.total) - Number(i.paid))}</Td>

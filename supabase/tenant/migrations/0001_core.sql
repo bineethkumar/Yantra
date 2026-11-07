@@ -17,7 +17,9 @@ create extension if not exists pgcrypto;
 -- and "view and pay" invoices. Works on every Postgres version Supabase runs.
 create or replace function public.random_token() returns text
 language sql volatile as $$
-  select rtrim(translate(encode(gen_random_bytes(24), 'base64'), '+/', '-_'), '=')
+  -- 32 random bytes from two v4 UUIDs (core Postgres, cryptographically secure); no extension
+  -- needed, so it works whatever schema pgcrypto lives in (Supabase keeps it in "extensions").
+  select rtrim(translate(encode(decode(replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', ''), 'hex'), 'base64'), '+/', '-_'), '=')
 $$;
 
 -- ---------------------------------------------------------------- settings --

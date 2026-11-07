@@ -45,7 +45,9 @@ export async function proxy(request: NextRequest) {
           for (const { name, value } of list) request.cookies.set(name, value);
           response = NextResponse.next({ request: { headers: requestHeaders } });
           for (const { name, value, options } of list) {
-            response.cookies.set(name, value, { ...options, httpOnly: true, secure: !isDev, sameSite: "lax" });
+            // Not httpOnly: the browser Supabase client (realtime chat, 2FA devices) must read the session.
+            // XSS is contained by the nonce-based CSP instead.
+            response.cookies.set(name, value, { ...options, secure: !isDev, sameSite: "lax" });
           }
         },
       },

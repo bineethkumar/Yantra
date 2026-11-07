@@ -20,11 +20,11 @@ export default async function NewInvoicePage({ searchParams }: { searchParams: P
   if (selected) {
     const { data: job } = await db.from("jobs").select("id, job_no, name, site_address, retainage_percent, companies_directory(name, address)").eq("id", selected).maybeSingle();
     if (job) {
-      const [state, sov] = await Promise.all([jobBillingState(db, job.id), invoiceSovBillables(db, job.id)]);
+      const [state, sov, { count: payApps }] = await Promise.all([jobBillingState(db, job.id), invoiceSovBillables(db, job.id), db.from("pay_apps").select("id", { count: "exact", head: true }).eq("job_id", job.id).neq("status", "void")]);
       const cust = one(job.companies_directory as unknown as { name: string; address: string | null } | null);
       ctx = {
         job: { id: job.id, jobNo: job.job_no, name: job.name, siteAddress: job.site_address ?? "", customer: [cust?.name, cust?.address].filter(Boolean).join("\n") },
-        state, sov, retainagePercent: Number(job.retainage_percent ?? company.retainagePercent),
+        state, sov, usesPayApps: (payApps ?? 0) > 0, retainagePercent: Number(job.retainage_percent ?? company.retainagePercent),
       };
     }
   }

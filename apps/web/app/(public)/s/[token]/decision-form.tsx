@@ -14,7 +14,7 @@ export function DecisionForm({ token }: { token: string }) {
         <label className="flex items-center gap-2"><input type="radio" name="decision" value="approved_as_noted" /> Approved as noted</label>
         <label className="flex items-center gap-2"><input type="radio" name="decision" value="rejected" /> Revise and resubmit</label>
       </fieldset>
-      <label className="flex flex-col gap-1.5 text-sm font-medium">Comments
+      <label className="flex flex-col gap-2 text-[12px] font-medium text-ink-2">Comments
         <textarea name="comment" rows={4} maxLength={2000} className="rounded-ui border border-line px-3 py-2 font-normal" />
       </label>
       {state && !state.ok ? <p role="alert" className="text-sm text-bad">{state.message}</p> : null}

@@ -38,7 +38,7 @@ export default async function Overview() {
           <h1 className="text-[32px] font-normal leading-tight">{greeting}, <span className="font-semibold">{user.fullName.split(" ")[0]}</span></h1>
         </div>
         <div className="flex gap-2">
-          <ButtonLink href="/time">Clock in</ButtonLink>
+          <ButtonLink href="/time">Time clock</ButtonLink>
           {can(user.role, "bids", "edit") ? <ButtonLink href="/bids?new=1" variant="primary">New bid</ButtonLink> : null}
         </div>
       </div>
@@ -57,7 +57,7 @@ export default async function Overview() {
       />
 
       <div className="flex flex-wrap items-start gap-5">
-        <Card title="Bids due soon" className="min-w-0 flex-[2_1_520px]" aside={<Link href="/bids" className="caps-sm text-accent">All bids</Link>}>
+        <Card flush title="Bids due soon" className="min-w-0 flex-[2_1_520px]" aside={<Link href="/bids" className="caps-sm text-accent">All bids</Link>}>
           {openBids.length === 0 ? (
             <Empty title="No open bids yet">Create your first bid to start the pipeline.</Empty>
           ) : (
@@ -76,7 +76,7 @@ export default async function Overview() {
             </table>
           )}
         </Card>
-        <Card title="Waiting on you" className="min-w-0 flex-[1_1_300px]">
+        <Card flush title="Waiting on you" className="min-w-0 flex-[1_1_300px]">
           <ul>
             {(cos.data ?? []).map((c) => (
               <li key={c.id} className="flex items-center justify-between border-b border-line-2 px-5 py-3 text-sm">
@@ -96,7 +96,7 @@ export default async function Overview() {
       </div>
 
       {(activity.data ?? []).length ? (
-        <Card title="Recent activity" aside={<Link href="/audit" className="caps-sm text-accent">Audit log</Link>}>
+        <Card flush title="Recent activity" aside={<Link href="/audit" className="caps-sm text-accent">Audit log</Link>}>
           <ul>
             {(activity.data ?? []).map((a) => (
               <li key={a.id} className="flex items-center justify-between border-b border-line-2 px-5 py-3 text-sm">

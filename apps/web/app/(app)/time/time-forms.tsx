@@ -55,7 +55,7 @@ export function TimeOffForm() {
   const [error, setError] = useState<string | null>(null);
   const [pending, start] = useTransition();
   return (
-    <form className="grid grid-cols-2 gap-3" action={(fd) => start(async () => {
+    <form className="grid grid-cols-2 gap-x-5 gap-y-4" action={(fd) => start(async () => {
       const r = await requestTimeOff(Object.fromEntries(fd));
       if (!r.ok) { setError(r.error); return; }
       setError(null); router.refresh();

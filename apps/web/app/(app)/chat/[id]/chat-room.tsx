@@ -2,7 +2,9 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { formatUSD } from "@yantra/core";
+import { useRouter } from "next/navigation";
 import { supabaseBrowser } from "@/lib/supabase/client";
+import { addMember } from "../actions";
 
 export interface ChatMessage {
   id: string; sender_id: string | null; kind: "text" | "file" | "approval_card" | "system"; body: string | null;
@@ -22,13 +24,19 @@ function cardHref(p: ChatMessage["payload"]): string {
   }
 }
 
-export function ChatRoom({ conversation, me, members, initial, canSend }: {
+export function ChatRoom({ conversation, me, members, initial, canSend, canAdd, directory }: {
   conversation: { id: string; title: string; jobId: string | null };
   me: { id: string; language: "en" | "es" };
   members: { id: string; name: string }[];
   initial: ChatMessage[];
   canSend: boolean;
+  canAdd: boolean;
+  directory: { user_id: string; full_name: string }[];
 }) {
+  const router = useRouter();
+  const [adding, setAdding] = useState(false);
+  const [addErr, setAddErr] = useState<string | null>(null);
+  const notIn = directory.filter((d) => !members.some((m) => m.id === d.user_id));
   const db = useMemo(() => supabaseBrowser(), []);
   const [messages, setMessages] = useState<ChatMessage[]>(initial);
   const [text, setText] = useState("");
@@ -66,13 +74,25 @@ export function ChatRoom({ conversation, me, members, initial, canSend }: {
   };
 
   return (
-    <div className="-mx-8 -my-7 flex h-screen flex-col">
+    <div className="full-bleed flex h-screen flex-col">
       <header className="flex items-center justify-between border-b border-line bg-white px-8 py-4">
         <div className="flex flex-col">
           <span className="caps-sm text-muted"><Link href="/chat" className="hover:underline">Chat</Link>{conversation.jobId ? <> · <Link href={`/jobs/${conversation.jobId}`} className="hover:underline">Job</Link></> : null}</span>
           <h1 className="text-lg font-semibold">{conversation.title}</h1>
         </div>
-        <span className="text-xs text-muted">{members.length} members</span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-muted" title={members.map((m) => m.name).join(", ")}>{members.length} {members.length === 1 ? "member" : "members"}</span>
+          {canAdd && notIn.length ? (
+            adding ? (
+              <select autoFocus aria-label="Add a person" defaultValue="" onBlur={() => setAdding(false)} className="min-h-[34px] rounded-ui border border-line bg-white px-2 text-sm"
+                onChange={async (e) => { const id = e.target.value; if (!id) return; const r = await addMember({ conversationId: conversation.id, userId: id }); if (!r.ok) setAddErr(r.error); setAdding(false); router.refresh(); }}>
+                <option value="" disabled>Add a person…</option>
+                {notIn.map((d) => <option key={d.user_id} value={d.user_id}>{d.full_name}</option>)}
+              </select>
+            ) : <button type="button" onClick={() => setAdding(true)} className="rounded-ui border border-line px-3 py-1.5 text-xs font-medium hover:border-ink">Add people</button>
+          ) : null}
+          {addErr ? <span className="text-xs text-bad">{addErr}</span> : null}
+        </div>
       </header>
       <div className="flex flex-1 flex-col gap-3 overflow-y-auto bg-paper px-8 py-6" aria-live="polite">
         {messages.map((m) => {

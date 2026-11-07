@@ -103,3 +103,28 @@ export const createPayApp = secureAction(
     return { id: r.data.id as string };
   },
 );
+
+/** Starts the schedule of values from the awarded proposal: one line per proposal line, plus management, delivery and tax. */
+export const fillSovFromProposal = secureAction({ module: "billing", level: "edit", schema: z.object({ jobId: z.uuid() }) }, async ({ jobId }, { db }) => {
+  const { count } = await db.from("sov_lines").select("id", { count: "exact", head: true }).eq("job_id", jobId).eq("status", "active");
+  if (count) throw new UserError("This job already has a schedule of values.");
+  const { data: job } = await db.from("jobs").select("bid_id, original_contract").eq("id", jobId).single();
+  if (!job?.bid_id) throw new UserError("This job didn't come from a bid. Add the lines by hand.");
+  const { data: prop } = await db.from("proposals").select("totals").eq("bid_id", job.bid_id).in("status", ["sent", "accepted"]).order("sent_at", { ascending: false }).limit(1).maybeSingle();
+  const t = prop?.totals as { lines: { code: string; description: string; amount: number }[]; management: number; delivery: number; tax: number; total: number } | null;
+  if (!t?.lines?.length) throw new UserError("No sent proposal found to copy from.");
+  const rows: { item_no: string; description: string; scheduled_value: number }[] = t.lines.map((l) => ({ item_no: l.code, description: (l.description.split("\n")[0] ?? "").slice(0, 300) || "Item", scheduled_value: l.amount }));
+  if (t.management) rows.push({ item_no: String(rows.length + 1), description: "Project management", scheduled_value: t.management });
+  if (t.delivery) rows.push({ item_no: String(rows.length + 1), description: "Delivery", scheduled_value: t.delivery });
+  if (t.tax) rows.push({ item_no: String(rows.length + 1), description: "Sales tax", scheduled_value: t.tax });
+  const sum = rows.reduce((a, r) => a + r.scheduled_value, 0);
+  // Approved change orders already added to the contract go in as their own lines.
+  const { data: cos } = await db.from("change_orders").select("id, number, title, amount").eq("job_id", jobId).eq("status", "approved");
+  const contract = Number(job.original_contract) + (cos ?? []).reduce((a, c) => a + Number(c.amount), 0);
+  const all = [...rows.map((r, i) => ({ ...r, job_id: jobId, position: i + 1 })), ...(cos ?? []).map((c, i) => ({ job_id: jobId, position: rows.length + i + 1, item_no: c.number, description: c.title, scheduled_value: Number(c.amount), change_order_id: c.id }))];
+  if (sum + (cos ?? []).reduce((a, c) => a + Number(c.amount), 0) !== contract) throw new UserError("The proposal doesn't add up to the contract (it may have changed after award). Add the lines by hand.");
+  const { error } = await db.from("sov_lines").insert(all);
+  if (error) throw new Error(error.message);
+  revalidatePath(`/jobs/${jobId}`);
+  return { ok: true };
+});

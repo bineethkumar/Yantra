@@ -1,9 +1,12 @@
 "use client";
+import { useAsk } from "@/components/ask";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { computePayApp, formatUSD, fromCents, invoiceFromPayApp, toCents, type G702Summary, type SovLine, type SovLinePeriod } from "@yantra/core";
-import { Button, Status, inputCls } from "@/components/ui";
+import { computePayApp, formatUSD, invoiceFromPayApp, type G702Summary, type SovLine, type SovLinePeriod } from "@yantra/core";
+import { Button, Status } from "@/components/ui";
+import { NumberInput } from "@/components/number-input";
+import { ShareToChat } from "@/components/share-to-chat";
 import { savePayApp, sendPayApp } from "../actions";
 
 interface Props {
@@ -28,6 +31,7 @@ export function PayAppEditor(p: Props) {
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<{ bad: boolean; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [dialog, ask] = useAsk();
 
   const result = useMemo(
     () => computePayApp({ originalContractSum: p.job.originalContract, netChangeOrders: p.netChangeOrders, lines: p.lines, period, retainage: { workPercent: ret, storedPercent: ret }, previousCertificates: p.previousCertificates }),
@@ -53,7 +57,7 @@ export function PayAppEditor(p: Props) {
       }),
     );
   const send = async () => {
-    if (!window.confirm(`Send pay application #${p.payApp.number} and create invoice for ${formatUSD(s.currentPaymentDue)}? Both are locked once sent.`)) return;
+    if (!(await ask({ title: `Send pay application #${p.payApp.number}?`, message: <>This creates the invoice for <strong>{formatUSD(s.currentPaymentDue)}</strong>. Both are locked once sent.</>, confirmLabel: "Send and create invoice" }))) return;
     if (dirty && !(await save())) return;
     start(async () => {
       const r = await sendPayApp({ payAppId: p.payApp.id });
@@ -65,6 +69,7 @@ export function PayAppEditor(p: Props) {
   const rows = p.frozen ? null : result.rows;
   return (
     <div className="flex flex-col gap-6">
+      {dialog}
       <header className="flex flex-wrap items-end justify-between gap-4 border-b border-line pb-5">
         <div className="flex flex-col gap-1">
           <span className="caps-sm text-muted"><Link href={`/jobs/${p.job.id}`} className="hover:underline">Job {p.job.jobNo}</Link> · AIA G702 / G703</span>
@@ -74,6 +79,7 @@ export function PayAppEditor(p: Props) {
         <div className="flex items-center gap-3">
           <Status tone={p.payApp.status === "draft" ? "muted" : "info"}>{p.payApp.status}</Status>
           {p.invoice ? <Link href={`/invoices/${p.invoice.id}`} className="text-sm font-medium underline underline-offset-2">Invoice {p.invoice.number}</Link> : null}
+          <ShareToChat recordType="pay_app" recordId={p.payApp.id} />
         </div>
       </header>
 
@@ -99,18 +105,18 @@ export function PayAppEditor(p: Props) {
                     <td className="px-2.5 py-1.5 text-right font-mono text-muted">{formatUSD(r.d_previous)}</td>
                     <td className="px-1.5 py-1 text-right">
                       {locked ? <span className="font-mono">{formatUSD(r.e_thisPeriod)}</span> : (
-                        <input aria-label={`This period, item ${r.itemNo}`} type="number" min={0} step="0.01" value={fromCents(per?.thisPeriodWork ?? 0)} onChange={(e) => set(r.lineId, { thisPeriodWork: toCents(e.target.value) })} className={`${inputCls} w-32 text-right font-mono`} />
+                        <NumberInput aria-label={`This period, item ${r.itemNo}`} money value={per?.thisPeriodWork ?? 0} onChange={(v) => set(r.lineId, { thisPeriodWork: v })} className="w-32" />
                       )}
                     </td>
                     <td className="px-1.5 py-1 text-right">
                       {locked ? <span className="font-mono">{formatUSD(r.f_storedNow)}</span> : (
-                        <input aria-label={`Stored now, item ${r.itemNo}`} type="number" min={0} step="0.01" value={fromCents(per?.storedNow ?? 0)} onChange={(e) => set(r.lineId, { storedNow: toCents(e.target.value) })} className={`${inputCls} w-28 text-right font-mono`} />
+                        <NumberInput aria-label={`Stored now, item ${r.itemNo}`} money value={per?.storedNow ?? 0} onChange={(v) => set(r.lineId, { storedNow: v })} className="w-28" />
                       )}
                     </td>
                     <td className="px-2.5 py-1.5 text-right font-mono">{formatUSD(r.g_completedAndStored)}</td>
                     <td className="px-1.5 py-1 text-right">
                       {locked ? <span className="font-mono">{r.percentComplete.toFixed(1)}%</span> : (
-                        <input aria-label={`Percent complete, item ${r.itemNo}`} type="number" min={0} max={100} step="0.1" value={Number(r.percentComplete.toFixed(1))} onChange={(e) => setPct(line, Number(e.target.value))} className={`${inputCls} w-20 text-right font-mono`} />
+                        <NumberInput aria-label={`Percent complete, item ${r.itemNo}`} decimals={1} value={Number(r.percentComplete.toFixed(1))} onChange={(v) => setPct(line, Math.min(v, 100))} className="w-20" />
                       )}
                     </td>
                     <td className="px-2.5 py-1.5 text-right font-mono text-muted">{formatUSD(r.h_balanceToFinish)}</td>
@@ -124,7 +130,7 @@ export function PayAppEditor(p: Props) {
         </div>
 
         <aside className="flex flex-col gap-4">
-          <section className="rounded-ui border border-line bg-white p-4">
+          <section className="rounded-ui border border-line bg-white p-6">
             <h2 className="caps-sm mb-3 text-muted">G702 summary</h2>
             <dl className="flex flex-col text-sm">
               {([
@@ -143,12 +149,12 @@ export function PayAppEditor(p: Props) {
             </dl>
             {!locked ? (
               <label className="mt-3 flex items-center justify-between gap-2 border-t border-line-2 pt-3 text-sm">Retainage %
-                <input type="number" min={0} max={50} step="0.5" value={ret} onChange={(e) => { setRet(Number(e.target.value)); setDirty(true); }} className={`${inputCls} w-24 text-right font-mono`} />
+                <NumberInput value={ret} decimals={2} onChange={(v) => { setRet(Math.min(v, 50)); setDirty(true); }} className="w-24" />
               </label>
             ) : null}
           </section>
 
-          <section className="relative rounded-ui border border-line bg-white p-4">
+          <section className="relative rounded-ui border border-line bg-white p-6">
             <span className="absolute -left-px -top-px h-3 w-3 border-l-2 border-t-2 border-accent" />
             <h2 className="caps-sm mb-2 text-muted">Invoice this creates</h2>
             {inv.lines.map((l, i) => (

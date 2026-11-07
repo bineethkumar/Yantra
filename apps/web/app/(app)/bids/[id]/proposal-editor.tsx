@@ -1,9 +1,12 @@
 "use client";
+import { useAsk } from "@/components/ask";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { formatUSD, priceProposal, toCents, fromCents, type TaxMethod } from "@yantra/core";
+import { formatUSD, priceProposal, type TaxMethod } from "@yantra/core";
+import { FitPage } from "@/components/fit-page";
 import { QbDocument, formatPrintDate, type QbRow } from "@/components/qb-document";
 import { Button, Status, inputCls } from "@/components/ui";
+import { NumberInput } from "@/components/number-input";
 import { awardBid, newRound, saveProposal, sendProposal } from "../actions";
 
 export interface EditorLine {
@@ -54,6 +57,7 @@ export function ProposalEditor(props: Props) {
   const [dirty, setDirty] = useState(false);
   const [msg, setMsg] = useState<{ tone: "good" | "bad"; text: string } | null>(null);
   const [pending, start] = useTransition();
+  const [dialog, ask] = useAsk();
 
   const priced = useMemo(
     () =>
@@ -66,7 +70,7 @@ export function ProposalEditor(props: Props) {
 
   const touch = () => { setDirty(true); setMsg(null); };
   const update = (key: string, patch: Partial<EditorLine>) => { setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l))); touch(); };
-  const add = () => { const key = newKey(); setLines((ls) => [...ls, { key, code: nextCode(ls), description: "", quantity: 1, unit: "LS", unitCost: 0, showQuantity: false, showUnit: false, includesInstallation: true }]); setFocused(key); touch(); };
+  const add = () => { const key = newKey(); setLines((ls) => [...ls, { key, code: nextCode(ls), description: "", quantity: 1, unit: "", unitCost: 0, showQuantity: false, showUnit: false, includesInstallation: true }]); setFocused(key); touch(); };
   const remove = (l: EditorLine) => { if (l.id) setRemoved((r) => [...r, l.id!]); setLines((ls) => ls.filter((x) => x.key !== l.key)); touch(); };
 
   const save = () =>
@@ -74,7 +78,7 @@ export function ProposalEditor(props: Props) {
       start(async () => {
         const res = await saveProposal({
           proposalId: props.proposal.id, markupPercent: markup, management, delivery, taxMethod, taxRate, header, exclusions, removedIds: removed,
-          lines: lines.map(({ key: _k, ...l }) => l),
+          lines: lines.map(({ key: _k, ...l }) => ({ ...l, unit: l.unit.trim() || "EA", code: l.code.trim() || "1", description: l.description.trim() || "Item" })),
         });
         if (!res.ok) { setMsg({ tone: "bad", text: res.error }); resolve(false); return; }
         setLines((ls) => ls.map((l, i) => ({ ...l, id: res.data.ids[i] ?? l.id })));
@@ -95,9 +99,9 @@ export function ProposalEditor(props: Props) {
   };
 
   const round = () => start(async () => { const res = await newRound({ bidId: props.bid.id }); if (!res.ok) setMsg({ tone: "bad", text: res.error }); else router.refresh(); });
-  const award = () => {
-    const jobNo = window.prompt("Job number for this award (as your office assigns it):");
-    if (!jobNo) return;
+  const award = async () => {
+    const jobNo = await ask({ title: "Mark awarded", message: "This creates the job and its chat room. Use the job number your office assigns.", input: { label: "Job number", placeholder: "2417" }, confirmLabel: "Create job" });
+    if (typeof jobNo !== "string") return;
     start(async () => { const res = await awardBid({ bidId: props.bid.id, jobNo }); if (!res.ok) setMsg({ tone: "bad", text: res.error }); else router.push(`/jobs/${res.data.jobId}`); });
   };
 
@@ -118,8 +122,9 @@ export function ProposalEditor(props: Props) {
   ];
 
   return (
-    <div className="-mx-8 -my-7 grid min-h-[calc(100vh-0px)] grid-cols-1 xl:grid-cols-[minmax(520px,1fr)_minmax(560px,1fr)]">
+    <div className="full-bleed grid min-h-screen grid-cols-1 xl:grid-cols-[minmax(560px,820px)_minmax(560px,1fr)]">
       <section className="flex flex-col gap-5 overflow-y-auto border-r border-line bg-paper px-8 py-7">
+        {dialog}
         <header className="flex flex-col gap-2">
           <span className="caps-sm text-muted">{props.bid.estimateNo} · {props.bid.customerName}</span>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -146,36 +151,45 @@ export function ProposalEditor(props: Props) {
         <fieldset disabled={locked} className="flex flex-col gap-3">
           <legend className="caps-sm mb-2 text-muted">Lines</legend>
           {lines.map((l) => (
-            <div key={l.key} onFocus={() => setFocused(l.key ?? null)} className={`grid grid-cols-[52px_1fr] gap-3 rounded-ui border bg-white p-3 ${focused === l.key ? "border-accent" : "border-line"}`}>
-              <input aria-label="Line code" value={l.code} onChange={(e) => update(l.key!, { code: e.target.value })} className={`${inputCls} text-center font-mono`} />
-              <div className="flex flex-col gap-2">
-                <textarea aria-label="Description (first line is the heading)" rows={2} value={l.description} onChange={(e) => update(l.key!, { description: e.target.value })} className={`${inputCls} py-2`} placeholder="Heading on the first line, details below" />
-                <div className="grid grid-cols-[90px_80px_1fr_auto] items-center gap-2">
-                  <input aria-label="Quantity" type="number" min={0} step="any" value={l.quantity} onChange={(e) => update(l.key!, { quantity: Number(e.target.value) })} className={`${inputCls} font-mono`} />
-                  <input aria-label="Unit" value={l.unit} onChange={(e) => update(l.key!, { unit: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} />
-                  <label className="flex items-center gap-2 text-xs text-muted">Unit cost
-                    <input aria-label="Unit cost in dollars" type="number" min={0} step="0.01" value={fromCents(l.unitCost)} onChange={(e) => update(l.key!, { unitCost: toCents(e.target.value) })} className={`${inputCls} w-full font-mono`} />
-                  </label>
-                  <span className="w-28 text-right font-mono text-sm">{formatUSD(priced.lines.find((p) => p.id === l.key)?.amount ?? 0)}</span>
-                </div>
+            <div key={l.key} onFocus={() => setFocused(l.key ?? null)} className={`flex flex-col gap-2.5 rounded-ui border bg-white p-3 ${focused === l.key ? "border-accent" : "border-line"}`}>
+              <div className="grid grid-cols-[56px_1fr] gap-3">
+                <label className="flex flex-col gap-1 text-[11px] font-medium text-muted">Item
+                  <input aria-label="Item number" value={l.code} onChange={(e) => update(l.key!, { code: e.target.value })} className={`${inputCls} text-center font-mono`} />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] font-medium text-muted">Description <span className="font-normal">(first line is the heading, details below)</span>
+                  <textarea rows={2} value={l.description} onChange={(e) => update(l.key!, { description: e.target.value })} className={`${inputCls} py-2 text-sm`} placeholder="Reception desk&#10;Plastic laminate, solid surface top" />
+                </label>
+              </div>
+              <div className="grid grid-cols-[96px_84px_minmax(120px,1fr)_auto] items-end gap-3">
+                <label className="flex flex-col gap-1 text-[11px] font-medium text-muted">Qty
+                  <NumberInput aria-label="Quantity" value={l.quantity} decimals={3} onChange={(v) => update(l.key!, { quantity: v })} />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] font-medium text-muted">Unit
+                  <input aria-label="Unit" list="units" value={l.unit} onFocus={(e) => e.currentTarget.select()} maxLength={8} placeholder="EA" onChange={(e) => update(l.key!, { unit: e.target.value.toUpperCase() })} className={`${inputCls} uppercase`} />
+                </label>
+                <label className="flex flex-col gap-1 text-[11px] font-medium text-muted">Unit cost ($)
+                  <NumberInput aria-label="Unit cost in dollars" money value={l.unitCost} onChange={(v) => update(l.key!, { unitCost: v })} />
+                </label>
+                <span className="flex flex-col items-end gap-1"><span className="text-[11px] font-medium text-muted">Price (with markup)</span><span className="min-h-[40px] content-center font-mono text-sm">{formatUSD(priced.lines.find((p) => p.id === l.key)?.amount ?? 0)}</span></span>
+              </div>
                 <div className="flex flex-wrap items-center gap-4 text-xs text-muted">
                   <Toggle label="Show qty" on={l.showQuantity} set={(v) => update(l.key!, { showQuantity: v })} />
                   <Toggle label="Show unit" on={l.showUnit} set={(v) => update(l.key!, { showUnit: v })} />
                   <Toggle label="(1) Installation" on={l.includesInstallation} set={(v) => update(l.key!, { includesInstallation: v })} />
                   <button type="button" onClick={() => remove(l)} className="ml-auto text-xs text-muted underline-offset-2 hover:text-bad hover:underline">Remove line</button>
                 </div>
-              </div>
             </div>
           ))}
+          <datalist id="units">{["EA", "LS", "LF", "SF", "SET", "HR"].map((u) => <option key={u} value={u} />)}</datalist>
           <div><Button type="button" onClick={add}>Add line</Button></div>
         </fieldset>
 
-        <fieldset disabled={locked} className="grid grid-cols-2 gap-3 rounded-ui border border-line bg-white p-4">
+        <fieldset disabled={locked} className="grid grid-cols-2 gap-x-5 gap-y-4 rounded-ui border border-line bg-white p-6">
           <legend className="caps-sm px-1 text-muted">Pricing</legend>
-          <Num label="Markup %" value={markup} set={(v) => { setMarkup(v); touch(); }} />
-          <Num label="Project management ($)" value={fromCents(management)} set={(v) => { setManagement(toCents(v)); touch(); }} />
-          <Num label="Delivery ($)" value={fromCents(delivery)} set={(v) => { setDelivery(toCents(v)); touch(); }} />
-          <label className="flex flex-col gap-1.5 text-sm font-medium">Tax
+          <label className="flex flex-col gap-2 text-[12px] font-medium text-ink-2">Markup %<NumberInput value={markup} decimals={2} onChange={(v) => { setMarkup(v); touch(); }} /></label>
+          <label className="flex flex-col gap-2 text-[12px] font-medium text-ink-2">Project management ($)<NumberInput money value={management} onChange={(v) => { setManagement(v); touch(); }} /></label>
+          <label className="flex flex-col gap-2 text-[12px] font-medium text-ink-2">Delivery ($)<NumberInput money value={delivery} onChange={(v) => { setDelivery(v); touch(); }} /></label>
+          <label className="flex flex-col gap-2 text-[12px] font-medium text-ink-2">Tax
             <div className="flex gap-2">
               <select value={taxMethod} onChange={(e) => { setTaxMethod(e.target.value as TaxMethod); touch(); }} className={`${inputCls} flex-1`}>
                 <option value="standard">Standard</option>
@@ -193,13 +207,13 @@ export function ProposalEditor(props: Props) {
           </div>
         </fieldset>
 
-        <fieldset disabled={locked} className="grid grid-cols-2 gap-3 rounded-ui border border-line bg-white p-4">
+        <fieldset disabled={locked} className="grid grid-cols-2 gap-x-5 gap-y-4 rounded-ui border border-line bg-white p-6">
           <legend className="caps-sm px-1 text-muted">Document</legend>
           <Text label="Terms" value={header.terms ?? ""} set={(v) => { setHeader((h) => ({ ...h, terms: v })); touch(); }} />
           <Text label="Prepared by" value={header.preparedBy ?? ""} set={(v) => { setHeader((h) => ({ ...h, preparedBy: v })); touch(); }} />
           <Text label="Opening line" value={header.openingLine ?? ""} set={(v) => { setHeader((h) => ({ ...h, openingLine: v })); touch(); }} wide />
           <Text label="Based on drawings by" value={header.drawingsBy ?? ""} set={(v) => { setHeader((h) => ({ ...h, drawingsBy: v })); touch(); }} wide />
-          <label className="col-span-2 flex flex-col gap-1.5 text-sm font-medium">Exclusions
+          <label className="col-span-2 flex flex-col gap-2 text-[12px] font-medium text-ink-2">Exclusions
             <textarea rows={3} value={exclusions} onChange={(e) => { setExclusions(e.target.value); touch(); }} className={`${inputCls} py-2`} />
           </label>
         </fieldset>
@@ -208,14 +222,14 @@ export function ProposalEditor(props: Props) {
           {!locked ? <Button onClick={() => void save()} disabled={pending || !dirty}>{pending ? "Working…" : dirty ? "Save draft" : "Saved"}</Button> : null}
           {!locked ? <Button variant="primary" onClick={() => void send()} disabled={pending}>Send {props.proposal.label}</Button> : null}
           {props.canEdit && props.proposal.status !== "draft" ? <Button onClick={round} disabled={pending}>{props.bid.status === "awarded" ? "Start revision" : "Start next proposal"}</Button> : null}
-          {props.canAward && props.bid.status === "open" && props.rounds.some((r) => r.status === "sent") ? <Button variant="accent" onClick={award} disabled={pending}>Mark awarded</Button> : null}
+          {props.canAward && props.bid.status === "open" && props.rounds.some((r) => r.status === "sent") ? <Button variant="accent" onClick={() => void award()} disabled={pending}>Mark awarded</Button> : null}
           <Button variant="ghost" onClick={() => window.print()}>Print / PDF</Button>
           {msg ? <span role="status" className={`text-sm ${msg.tone === "bad" ? "text-bad" : "text-good"}`}>{msg.text}</span> : null}
         </div>
       </section>
 
-      <section aria-label="Estimate preview" className="print-area flex justify-center overflow-y-auto bg-[#D9DDE2] px-6 py-8">
-        <div className="shadow-[0_8px_30px_rgba(17,20,24,.18)]">
+      <section aria-label="Estimate preview" className="print-area flex justify-center overflow-y-auto bg-[#D9DDE2] px-6 py-8 xl:sticky xl:top-0 xl:h-screen">
+        <FitPage maxScale={1.35}>
           <QbDocument
             title="Estimate"
             numberLabel="Estimate #"
@@ -230,7 +244,7 @@ export function ProposalEditor(props: Props) {
             totals={totals}
             footerNote={exclusions ? `Exclusions: ${exclusions}` : header.preparedBy ? `Prepared by ${header.preparedBy}` : undefined}
           />
-        </div>
+        </FitPage>
       </section>
     </div>
   );
@@ -244,16 +258,9 @@ function Toggle({ label, on, set }: { label: string; on: boolean; set: (v: boole
     </label>
   );
 }
-function Num({ label, value, set }: { label: string; value: number; set: (v: number) => void }) {
-  return (
-    <label className="flex flex-col gap-1.5 text-sm font-medium">{label}
-      <input type="number" min={0} step="0.01" value={value} onChange={(e) => set(Number(e.target.value))} className={`${inputCls} font-mono`} />
-    </label>
-  );
-}
 function Text({ label, value, set, wide }: { label: string; value: string; set: (v: string) => void; wide?: boolean }) {
   return (
-    <label className={`flex flex-col gap-1.5 text-sm font-medium ${wide ? "col-span-2" : ""}`}>{label}
+    <label className={`flex flex-col gap-2 text-[12px] font-medium text-ink-2 ${wide ? "col-span-2" : ""}`}>{label}
       <input value={value} onChange={(e) => set(e.target.value)} className={inputCls} />
     </label>
   );

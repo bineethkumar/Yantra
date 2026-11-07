@@ -9,7 +9,6 @@ import { supabaseAdmin } from "@/lib/supabase/server";
 import { env } from "@/lib/env";
 
 const hex = z.string().regex(/^#[0-9A-Fa-f]{6}$/, "Use a 6-digit hex color like #1E5B4A");
-const pattern = z.string().trim().min(3).max(40).regex(/^[A-Za-z0-9\-_/ .{}:]+$/, "Letters, numbers, - _ / . and {tokens} only");
 
 const companySchema = z.object({
   name: z.string().trim().min(2).max(120),
@@ -28,21 +27,15 @@ const companySchema = z.object({
   retainagePercent: z.coerce.number().min(0).max(50),
   taxMethod: z.enum(["standard", "virginia", "none"]),
   taxRate: z.coerce.number().min(0).max(20),
-  prefix: z.string().trim().min(1).max(8).regex(/^[A-Za-z0-9]+$/),
-  estimatePattern: pattern,
-  invoicePattern: pattern,
-  changeOrderPattern: pattern,
 });
 
 export const saveCompany = secureAction({ module: "settings", level: "admin", schema: companySchema }, async (c, { db, user }) => {
-  const { data: cur } = await db.from("company_settings").select("numbering").single();
   const update: Record<string, unknown> = {
     name: c.name, legal_name: c.legalName || null,
     address_parts: { line1: c.line1, line2: c.line2, city: c.city, state: c.state.toUpperCase(), zip: c.zip },
     phone: c.phone || null, fax: c.fax || null, email: c.email || null, website: c.website || null,
     default_terms: c.defaultTerms, retainage_percent: c.retainagePercent,
     tax: { method: c.taxMethod, ratePercent: c.taxRate },
-    numbering: { ...(cur?.numbering ?? {}), prefix: c.prefix, estimate: c.estimatePattern, invoice: c.invoicePattern, change_order: c.changeOrderPattern },
     updated_by: user.id,
   };
   // Branding needs its own flag (a settings admin may not be allowed to change the look).
@@ -158,4 +151,38 @@ export const updatePerson = secureAction({ module: "users", level: "admin", sche
   await supabaseAdmin().auth.admin.updateUserById(p.userId, { ban_duration: p.active ? "none" : "876000h" });
   revalidatePath("/settings/people");
   return { ok: true };
+});
+
+// ---------------------------------------------------------------- numbering
+const startText = z.string().max(12).regex(/^[A-Za-z0-9\-_/ .]*$/, "Letters, numbers and - _ / . only");
+const series = z.object({ start: startText, year: z.boolean(), digits: z.union([z.literal(0), z.literal(3), z.literal(4), z.literal(5), z.literal(6)]), next: z.coerce.number().int().min(1).max(999999999) });
+const numberingSchema = z.object({
+  estimate: series,
+  invoice: series,
+  changeOrder: z.object({ middle: z.string().max(12).regex(/^[A-Za-z0-9\-_/ .]*$/, "Letters, numbers and - _ / . only") }),
+});
+
+/** Turns the simple choices into a pattern: text + optional year + padded counter. */
+function toPattern(s: z.infer<typeof series>): string {
+  return `${s.start}${s.year ? "{yy}-" : ""}${s.digits ? `{seq:${"0".repeat(s.digits)}}` : "{seq}"}`;
+}
+
+export const saveNumbering = secureAction({ module: "settings", level: "admin", schema: numberingSchema }, async (n, { db }) => {
+  const { data: cur } = await db.from("company_settings").select("numbering").single();
+  const numbering = {
+    ...((cur?.numbering as Record<string, unknown>) ?? {}),
+    estimate: toPattern(n.estimate),
+    invoice: toPattern(n.invoice),
+    change_order: `{job}${n.changeOrder.middle}{n}`,
+    simple: { estimate: { start: n.estimate.start, year: n.estimate.year, digits: n.estimate.digits }, invoice: { start: n.invoice.start, year: n.invoice.year, digits: n.invoice.digits }, change_order: { middle: n.changeOrder.middle } },
+  };
+  const { error } = await db.from("company_settings").update({ numbering }).eq("id", true);
+  if (error) throw new Error(error.message);
+  const [e, i] = await Promise.all([
+    db.rpc("set_next_number", { p_kind: "estimate", p_next: n.estimate.next }),
+    db.rpc("set_next_number", { p_kind: "invoice", p_next: n.invoice.next }),
+  ]);
+  if (e.error || i.error) throw new Error((e.error ?? i.error)!.message);
+  revalidatePath("/settings");
+  return { estimateNext: Number(e.data), invoiceNext: Number(i.data) };
 });

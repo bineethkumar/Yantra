@@ -1,9 +1,11 @@
 "use client";
+import { useAsk } from "@/components/ask";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { formatUSD, fromCents, toCents } from "@yantra/core";
+import { formatUSD, toCents } from "@yantra/core";
 import { Button, Field, inputCls } from "@/components/ui";
-import { approveChangeOrder, createChangeOrder, createPayApp, saveSov } from "../actions";
+import { NumberInput } from "@/components/number-input";
+import { approveChangeOrder, createChangeOrder, createPayApp, fillSovFromProposal, saveSov } from "../actions";
 
 function useAction() {
   const router = useRouter();
@@ -43,10 +45,12 @@ export function ChangeOrderForm({ jobId }: { jobId: string }) {
 
 export function ApproveCoButton({ id }: { id: string }) {
   const a = useAction();
+  const [dialog, ask] = useAsk();
   return (
     <span className="flex items-center justify-end gap-2">
+      {dialog}
       {a.error ? <span className="text-xs text-bad">{a.error}</span> : null}
-      <Button variant="accent" disabled={a.pending} onClick={() => { if (window.confirm("Approve this change order? It will be added to the contract and the schedule of values.")) a.run(() => approveChangeOrder({ id })); }}>Approve</Button>
+      <Button variant="accent" disabled={a.pending} onClick={async () => { if (await ask({ title: "Approve change order?", message: "It is added to the contract and to the schedule of values. This can't be undone; a later credit would be a new change order.", confirmLabel: "Approve" })) a.run(() => approveChangeOrder({ id })); }}>Approve</Button>
     </span>
   );
 }
@@ -69,7 +73,7 @@ export function SovEditor({ jobId, contractToDate, editable, lines }: { jobId: s
             <tr key={r.key} className="border-t border-line-2">
               <td className="py-1.5 pr-2">{editable && !r.fromCo ? <input aria-label="Item number" value={r.itemNo} onChange={(e) => set(r.key, { itemNo: e.target.value })} className={`${inputCls} w-full font-mono`} /> : <span className="font-mono">{r.itemNo}</span>}</td>
               <td className="py-1.5 pr-2">{editable && !r.fromCo ? <input aria-label="Description" value={r.description} onChange={(e) => set(r.key, { description: e.target.value })} className={`${inputCls} w-full`} /> : r.description}</td>
-              <td className="py-1.5 text-right">{editable && !r.fromCo ? <input aria-label="Scheduled value" type="number" step="0.01" min={0} value={fromCents(r.scheduledValue)} onChange={(e) => set(r.key, { scheduledValue: toCents(e.target.value) })} className={`${inputCls} w-full text-right font-mono`} /> : <span className="font-mono">{formatUSD(r.scheduledValue)}</span>}</td>
+              <td className="py-1.5 text-right">{editable && !r.fromCo ? <NumberInput aria-label="Scheduled value" money value={r.scheduledValue} onChange={(v) => set(r.key, { scheduledValue: v })} className="w-full" /> : <span className="font-mono">{formatUSD(r.scheduledValue)}</span>}</td>
             </tr>
           ))}
         </tbody>
@@ -80,6 +84,12 @@ export function SovEditor({ jobId, contractToDate, editable, lines }: { jobId: s
           </tr>
         </tfoot>
       </table>
+      {editable && rows.length === 0 ? (
+        <div className="flex flex-wrap items-center gap-3 rounded-ui bg-band px-3 py-2.5 text-sm">
+          <span>Start from the awarded proposal?</span>
+          <Button variant="primary" disabled={a.pending} onClick={() => a.run(() => fillSovFromProposal({ jobId }))}>Fill from proposal</Button>
+        </div>
+      ) : null}
       {editable ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => { setRows((rs) => [...rs, { key: `n${Date.now()}`, itemNo: String(rs.length + 1), description: "", scheduledValue: 0 }]); setDirty(true); }}>Add line</Button>

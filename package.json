@@ -1,0 +1,22 @@
+{
+  "name": "yantra",
+  "private": true,
+  "version": "0.1.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "npm run dev -w @yantra/web",
+    "dev:control": "npm run dev -w @yantra/control",
+    "build": "npm run build -w @yantra/core && npm run build -w @yantra/web && npm run build -w @yantra/control",
+    "test": "npm run test -w @yantra/core",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "lint": "npm run lint --workspaces --if-present",
+    "tenant:create": "tsx scripts/provision-tenant.ts",
+    "tenants:migrate": "tsx scripts/migrate-tenants.ts",
+    "audit:deps": "npm audit --omit=dev"
+  },
+  "devDependencies": {
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0"
+  },
+  "engines": { "node": ">=20.9" }
+}
